@@ -1,0 +1,38 @@
+name: GOES research evidence
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: goes-evidence
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e .
+      - name: Retrieve recent successful evidence artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p prior
+          gh run list --workflow radiation-evidence.yml --status success --limit 10 --json databaseId --jq '.[].databaseId' > runs.txt
+          while read -r run; do
+            gh run download "$run" --name goes-evidence --dir "prior/$run" || echo "Artifact unavailable: $run"
+          done < runs.txt
+      - name: Issue research forecasts and score earlier snapshots
+        run: python -m spacetech.radiation_cli --output evidence --prior prior --revision "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goes-evidence
+          path: evidence/*.json
+          retention-days: 90
+          if-no-files-found: error
