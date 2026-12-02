@@ -24,12 +24,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p prior
-          gh run list --workflow radiation-evidence.yml --status success --limit 10 --json databaseId --jq '.[].databaseId' > runs.txt
+          gh run list --workflow radiation-evidence.yml --status success --limit 20 --json databaseId --jq '.[].databaseId' > runs.txt
           while read -r run; do
             gh run download "$run" --name goes-evidence --dir "prior/$run" || echo "Artifact unavailable: $run"
           done < runs.txt
       - name: Issue research forecasts and score earlier snapshots
         run: python -m spacetech.radiation_cli --output evidence --prior prior --revision "$GITHUB_SHA"
+      - name: Audit and summarize prospective evidence
+        run: python -m spacetech.evidence --directory prior --directory evidence --output evidence/coverage.json
       - uses: actions/upload-artifact@v4
         with:
           name: goes-evidence
